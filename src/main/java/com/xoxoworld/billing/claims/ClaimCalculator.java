@@ -1,0 +1,53 @@
+package com.xoxoworld.billing.claims;
+
+import com.xoxoworld.billing.claims.ClaimMath.ClaimAmounts;
+import com.xoxoworld.billing.claims.ClaimMath.ContractTerms;
+import com.xoxoworld.billing.claims.ClaimMath.LineAmounts;
+import com.xoxoworld.billing.claims.ClaimMath.PriorState;
+import com.xoxoworld.billing.claims.ClaimMath.TradeInput;
+import com.xoxoworld.billing.web.BillingException;
+import com.xoxoworld.billing.web.ErrorCode;
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The amount of the next progress claim: each trade's amount weighted by its progress, minus what earlier
+ * rounds claimed, with the deposit deducted in proportion. The final round (every trade at 100%) takes what
+ * rounding left over, so all rounds add up to the contract exactly.
+ */
+public final class ClaimCalculator {
+
+	private static final int VAT_PERCENT = 10;
+
+	private ClaimCalculator() {
+	}
+
+	public static ClaimAmounts calculate(ContractTerms c, long depositHeld, List<TradeInput> trades, PriorState prior) {
+		List<LineAmounts> lines = new ArrayList<>(trades.size());
+		long cumulative = 0;
+		boolean finalRound = true;
+		for (TradeInput t : trades) {
+			long cum = t.amount() * t.percent() / 100;
+			long before = prior.cumulativeByStep().getOrDefault(t.stepId(), 0L);
+			lines.add(new LineAmounts(t.stepId(), t.name(), t.amount(), t.percent(), cum, cum - before));
+			cumulative += cum;
+			finalRound &= t.percent() == 100;
+		}
+		long supply = cumulative - prior.supply();
+		if (supply <= 0) throw new BillingException(ErrorCode.NOTHING_TO_CLAIM);
+
+		long vat = finalRound ? c.vat() - prior.vat() : supply * VAT_PERCENT / 100;
+		long gross = supply + vat;
+		long remainingDeposit = Math.max(0, depositHeld - prior.deduction());
+		long deduction = finalRound ? remainingDeposit : Math.min(remainingDeposit, proportion(gross, depositHeld, c.total()));
+		return new ClaimAmounts(supply, vat, gross, deduction, gross - deduction, finalRound, List.copyOf(lines));
+	}
+
+	/** {@code a × b / total}, rounded down; the product can pass the range of a long. */
+	private static long proportion(long a, long b, long total) {
+		if (total == 0) return 0;
+		return BigInteger.valueOf(a).multiply(BigInteger.valueOf(b)).divide(BigInteger.valueOf(total)).longValueExact();
+	}
+
+}

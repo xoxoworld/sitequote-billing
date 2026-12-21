@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: billing
+  datasource:
+    url: jdbc:postgresql://localhost:5434/billing
+    username: billing
+    password: billing
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  threads:
+    virtual:
+      enabled: false
+server:
+  port: ${PORT:8080}
+  tomcat:
+    threads:
+      max: 20
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+logging:
+  structured:
+    format:
+      console: logstash
+billing:
+  hmac-secret: ${BILLING_HMAC_SECRET:}

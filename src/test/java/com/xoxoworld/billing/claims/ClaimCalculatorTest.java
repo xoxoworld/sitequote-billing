@@ -133,11 +133,24 @@ class ClaimCalculatorTest {
 	}
 
 	@Test
-	void lineMayBeNegativeWhenTotalPositive() {
+	void lineNeverNegativeWhenPercentDrops() {
 		ClaimAmounts r = calculate(DEMO, 1_155_000, List.of(t(S1, "철거", 500_000, 80), t(S2, "골조", 10_000_000, 60)),
 				after(PriorState.NONE, first()));
-		assertThat(r.lines().get(0).thisSupply()).isEqualTo(-100_000);
-		assertThat(r.supply()).isEqualTo(2_900_000);
+		assertThat(r.lines().get(0).thisSupply()).isZero();
+		assertThat(r.lines().get(0).cumulativeSupply()).isEqualTo(500_000);
+		assertThat(r.supply()).isEqualTo(3_000_000);
+	}
+
+	@Test
+	void reducedTradeLineIsZero() {
+		// 골조 10,000,000 at 60% claimed 6,000,000; amended to 8,000,000 (supply 8,500,000).
+		PriorState p = new PriorState(Map.of(S1, 500_000L, S2, 6_000_000L), 6_500_000, 650_000, 0);
+		ContractTerms amended = new ContractTerms(8_500_000, 850_000, 9_350_000);
+		assertThatThrownBy(() -> calculate(amended, 0, List.of(t(S1, "철거", 500_000, 100), t(S2, "골조", 8_000_000, 60)), p))
+			.isInstanceOfSatisfying(BillingException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.NOTHING_TO_CLAIM));
+		ClaimAmounts r = calculate(amended, 0, List.of(t(S1, "철거", 500_000, 100), t(S2, "골조", 8_000_000, 90)), p);
+		assertThat(r.lines().get(1).cumulativeSupply()).isEqualTo(7_200_000);
+		assertThat(r.supply()).isEqualTo(1_200_000);
 	}
 
 	@Test

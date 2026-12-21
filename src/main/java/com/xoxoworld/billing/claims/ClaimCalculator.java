@@ -14,7 +14,8 @@ import java.util.List;
 /**
  * The amount of the next progress claim: each trade's amount weighted by its progress, minus what earlier
  * rounds claimed, with the deposit deducted in proportion. The final round (every trade at 100%) takes what
- * rounding left over, so all rounds add up to the contract exactly.
+ * rounding left over, so all rounds add up to the contract exactly. A trade's cumulative never goes down: after
+ * a cut or a lower percent its line is 0 until progress passes what was already claimed.
  */
 public final class ClaimCalculator {
 
@@ -28,8 +29,8 @@ public final class ClaimCalculator {
 		long cumulative = 0;
 		boolean finalRound = true;
 		for (TradeInput t : trades) {
-			long cum = t.amount() * t.percent() / 100;
 			long before = prior.cumulativeByStep().getOrDefault(t.stepId(), 0L);
+			long cum = Math.max(t.amount() * t.percent() / 100, before);
 			lines.add(new LineAmounts(t.stepId(), t.name(), t.amount(), t.percent(), cum, cum - before));
 			cumulative += cum;
 			finalRound &= t.percent() == 100;

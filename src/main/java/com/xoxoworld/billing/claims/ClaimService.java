@@ -152,9 +152,14 @@ public class ClaimService {
 		return new PriorState(cumulative, supply, vat, deduction);
 	}
 
-	/** A changed contract may not drop below what valid rounds already claimed, in total or for any trade. */
+	/**
+	 * A changed contract may not drop below what valid rounds already claimed, in total or for any trade, nor
+	 * leave less work than the deposit still to deduct.
+	 */
 	static boolean belowClaimed(CreateClaimRequest req, PriorState prior) {
-		if (req.contract().supply() < prior.supply()) return true;
+		var c = req.contract();
+		if (c.supply() < prior.supply()) return true;
+		if (c.total() - prior.supply() - prior.vat() < req.depositHeld() - prior.deduction()) return true;
 		Map<UUID, Long> amounts = new HashMap<>();
 		for (var t : req.trades()) amounts.put(t.stepId(), t.amount());
 		for (var e : prior.cumulativeByStep().entrySet()) {

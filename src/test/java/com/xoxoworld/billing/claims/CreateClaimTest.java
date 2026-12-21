@@ -258,4 +258,27 @@ class CreateClaimTest extends IntegrationTest {
 		assertThat(((Number) sums.get("deduction")).longValue()).isEqualTo(1_155_000);
 	}
 
+	@Test
+	void cutLeavingTooLittleForTheDepositIs409() {
+		// Round 1 claims 7,150,000 gross and deducts 715,000; cutting 골조 to 6,000,000 leaves no work
+		// for the other 440,000 of the deposit.
+		create(body(tenant, version, 100, 60));
+		assertError(create(body(tenant, version, 6_500_000, 650_000, 7_150_000, 1_155_000, 1,
+				ClaimFixtures.trades(6_000_000, 100, 100))), 409, "contract_below_claimed");
+		assertThat(contractRow()).containsEntry("contract_revision", 0);
+	}
+
+	@Test
+	void tradeBelowItsClaimIs409() {
+		// The total stays 10,500,000, but 철거 drops below the 500,000 already claimed for it.
+		create(body(tenant, version, 100, 60));
+		String moved = """
+				[{"stepId":"%s","name":"철거","amount":300000,"percent":100},
+				 {"stepId":"%s","name":"골조","amount":10200000,"percent":60}]""".formatted(ClaimFixtures.S1,
+				ClaimFixtures.S2);
+		assertError(create(body(tenant, version, 10_500_000, 1_050_000, 11_550_000, 1_155_000, 1, moved)), 409,
+				"contract_below_claimed");
+		assertThat(contractRow()).containsEntry("contract_revision", 0);
+	}
+
 }

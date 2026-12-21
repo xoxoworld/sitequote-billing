@@ -35,15 +35,21 @@ public final class ClaimCalculator {
 			cumulative += cum;
 			finalRound &= t.percent() == 100;
 		}
+		// Also final when nothing is left to claim below 100%: a trade cut to what it already claimed.
+		finalRound |= cumulative >= c.supply();
 		long supply = cumulative - prior.supply();
 		if (supply <= 0) throw new BillingException(ErrorCode.NOTHING_TO_CLAIM);
 
 		long vat = finalRound ? c.vat() - prior.vat() : supply * VAT_PERCENT / 100;
 		long gross = supply + vat;
 		long remainingDeposit = Math.max(0, depositHeld - prior.deduction());
+		// At least enough that the rest of the deposit fits in the rest of the contract: after a contract
+		// change the plain proportion would leave the last round short.
+		long leftAfter = c.total() - prior.supply() - prior.vat() - gross;
+		long floor = Math.max(0, remainingDeposit - leftAfter);
 		// Never more than this round's gross: a deposit paid after early rounds can exceed the last one.
-		long deduction = Math.min(gross,
-				finalRound ? remainingDeposit : Math.min(remainingDeposit, proportion(gross, depositHeld, c.total())));
+		long deduction = Math.min(gross, finalRound ? remainingDeposit
+				: Math.min(remainingDeposit, Math.max(floor, proportion(gross, depositHeld, c.total()))));
 		return new ClaimAmounts(supply, vat, gross, deduction, gross - deduction, finalRound, List.copyOf(lines));
 	}
 

@@ -3,10 +3,12 @@ package com.xoxoworld.billing.claims;
 import com.xoxoworld.billing.claims.ClaimMath.ContractTerms;
 import com.xoxoworld.billing.claims.ClaimMath.PriorState;
 import com.xoxoworld.billing.claims.ClaimMath.TradeInput;
+import com.xoxoworld.billing.claims.dto.ClaimListView;
 import com.xoxoworld.billing.claims.dto.ClaimView;
 import com.xoxoworld.billing.claims.dto.CreateClaimRequest;
 import com.xoxoworld.billing.web.BillingException;
 import com.xoxoworld.billing.web.ErrorCode;
+import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -32,9 +34,70 @@ public class ClaimService {
 
 	private final ClaimRepository claims;
 
-	public ClaimService(ContractRepository contracts, ClaimRepository claims) {
+	private final EntityManager em;
+
+	public ClaimService(ContractRepository contracts, ClaimRepository claims, EntityManager em) {
 		this.contracts = contracts;
 		this.claims = claims;
+		this.em = em;
+	}
+
+	@Transactional(readOnly = true)
+	public ClaimListView list(UUID tenantId, UUID versionId) {
+		Optional<ContractEntity> contract = contracts.findById(new ContractEntity.Key(tenantId, versionId));
+		if (contract.isEmpty()) return new ClaimListView(null, List.of());
+		List<ClaimEntity> rounds = claims.findByTenantIdAndVersionIdOrderByRoundAsc(tenantId, versionId);
+		long gross = 0, paid = 0, deducted = 0, held = 0;
+		for (ClaimEntity r : rounds) {
+			if (!r.isValid()) continue;
+			gross += r.gross();
+			deducted += r.depositDeduction();
+			held = r.depositHeldAtClaim();
+			if (r.status() == ClaimStatus.paid) paid += r.amountDue();
+		}
+		long total = contract.get().total();
+		var summary = new ClaimListView.Summary(total, gross, paid, total - gross, held, Math.max(0, held - deducted));
+		return new ClaimListView(summary, rounds.stream().map(ClaimView::of).toList());
+	}
+
+	/** Records the customer's transfer. Sending it again for a paid round answers the same. */
+	@Transactional
+	public ClaimView markPaid(UUID tenantId, UUID claimId, UUID actor) {
+		ClaimEntity claim = lockedClaim(tenantId, claimId);
+		if (claim.status() == ClaimStatus.canceled) throw new BillingException(ErrorCode.INVALID_STATE);
+		if (claim.status() == ClaimStatus.issued) claim.markPaid(actor);
+		return ClaimView.of(claim);
+	}
+
+	/** Only the latest valid round, and only while unpaid: earlier rounds are the basis of later ones. */
+	@Transactional
+	public ClaimView cancel(UUID tenantId, UUID claimId, UUID actor, String reason) {
+		ClaimEntity claim = lockedClaim(tenantId, claimId);
+		if (claim.status() == ClaimStatus.canceled) return ClaimView.of(claim);
+		int latest = claims.findByTenantIdAndVersionIdOrderByRoundAsc(tenantId, claim.versionId())
+			.stream()
+			.filter(ClaimEntity::isValid)
+			.mapToInt(ClaimEntity::round)
+			.max()
+			.orElseThrow();
+		if (claim.round() != latest) throw new BillingException(ErrorCode.NOT_LATEST);
+		if (claim.status() != ClaimStatus.issued) throw new BillingException(ErrorCode.INVALID_STATE);
+		claim.cancel(actor, reason.trim());
+		return ClaimView.of(claim);
+	}
+
+	@Transactional
+	public void reset(UUID tenantId, List<UUID> versionIds) {
+		contracts.deleteVersions(tenantId, versionIds);
+	}
+
+	/** The claim, re-read after taking its version's lock so a racing create, pay or cancel is seen. */
+	private ClaimEntity lockedClaim(UUID tenantId, UUID claimId) {
+		ClaimEntity claim = claims.findByIdAndTenantId(claimId, tenantId)
+			.orElseThrow(() -> new BillingException(ErrorCode.NOT_FOUND));
+		contracts.lock(tenantId, claim.versionId());
+		em.refresh(claim);
+		return claim;
 	}
 
 	@Transactional

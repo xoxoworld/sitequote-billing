@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ClaimRepository extends JpaRepository<ClaimEntity, UUID> {
 
+	Optional<ClaimEntity> findByIdAndTenantId(UUID id, UUID tenantId);
+
 	Optional<ClaimEntity> findByTenantIdAndIdempotencyKey(UUID tenantId, String idempotencyKey);
 
 	List<ClaimEntity> findByTenantIdAndVersionIdOrderByRoundAsc(UUID tenantId, UUID versionId);

@@ -1,6 +1,7 @@
 package com.xoxoworld.billing.claims;
 
 import jakarta.persistence.LockModeType;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,5 +22,10 @@ public interface ContractRepository extends JpaRepository<ContractEntity, Contra
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select c from ContractEntity c where c.tenantId = :tenantId and c.versionId = :versionId")
 	Optional<ContractEntity> lock(UUID tenantId, UUID versionId);
+
+	/** Deletes the versions' contracts; their claims and lines go with them (on delete cascade). */
+	@Modifying
+	@Query(nativeQuery = true, value = "delete from contracts where tenant_id = :tenantId and version_id in (:versionIds)")
+	void deleteVersions(UUID tenantId, List<UUID> versionIds);
 
 }

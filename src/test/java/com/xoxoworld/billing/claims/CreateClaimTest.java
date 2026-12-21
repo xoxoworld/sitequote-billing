@@ -181,4 +181,81 @@ class CreateClaimTest extends IntegrationTest {
 		assertThat(json(r.body()).get("round").asInt()).isEqualTo(1);
 	}
 
+	private java.util.Map<String, Object> contractRow() {
+		return jdbc.queryForMap("select contract_total, contract_revision from contracts where tenant_id = ? and version_id = ?",
+				tenant, version);
+	}
+
+	/** The contract after 골조 grows to 12,000,000. */
+	private String grown(int revision, int demolition, int frame) {
+		return body(tenant, version, 12_500_000, 1_250_000, 13_750_000, 1_155_000, revision,
+				ClaimFixtures.trades(12_000_000, demolition, frame));
+	}
+
+	@Test
+	void revisionMissingIsZero() {
+		assertThat(create(body(tenant, version, 100, 30)).status()).isEqualTo(201);
+		Response r = create(body(tenant, version, 10_500_000, 1_050_000, 11_550_000, 1_155_000, 0,
+				ClaimFixtures.trades(100, 60)));
+		assertThat(r.status()).as(r.body()).isEqualTo(201);
+		assertThat(json(r.body()).get("round").asInt()).isEqualTo(2);
+	}
+
+	@Test
+	void higherRevisionAmendsContract() {
+		create(body(tenant, version, 100, 30));
+		Response r = create(grown(1, 100, 30));
+		assertThat(r.status()).as(r.body()).isEqualTo(201);
+		assertThat(contractRow()).containsEntry("contract_total", 13_750_000L).containsEntry("contract_revision", 1);
+	}
+
+	@Test
+	void olderRevisionIsStale() {
+		create(body(tenant, version, 100, 30));
+		create(grown(1, 100, 30));
+		assertError(create(body(tenant, version, 100, 60)), 409, "stale_contract");
+		assertThat(claimRows()).isEqualTo(2);
+	}
+
+	@Test
+	void revisionBelowClaimedIs409() {
+		create(body(tenant, version, 100, 60));
+		assertError(create(body(tenant, version, 5_500_000, 550_000, 6_050_000, 1_155_000, 1,
+				ClaimFixtures.trades(5_000_000, 100, 60))), 409, "contract_below_claimed");
+		assertThat(contractRow()).containsEntry("contract_total", 11_550_000L).containsEntry("contract_revision", 0);
+	}
+
+	@Test
+	void reducedTradeClaimsOnlyOtherProgress() {
+		create(body(tenant, version, 50, 60));
+		Response r = create(body(tenant, version, 8_500_000, 850_000, 9_350_000, 1_155_000, 1,
+				ClaimFixtures.trades(8_000_000, 100, 60)));
+		assertThat(r.status()).as(r.body()).isEqualTo(201);
+		JsonNode c = json(r.body());
+		assertThat(c.get("lines").get(1).get("thisSupply").asLong()).isZero();
+		assertThat(c.get("supply").asLong()).isEqualTo(250_000);
+	}
+
+	@Test
+	void replayBeatsRevisionCheck() {
+		String first = body(tenant, version, 100, 30);
+		create(first, "K-replay");
+		create(grown(1, 100, 60));
+		Response r = create(first, "K-replay");
+		assertThat(r.status()).as(r.body()).isEqualTo(200);
+		assertThat(json(r.body()).get("round").asInt()).isEqualTo(1);
+	}
+
+	@Test
+	void finalRoundMatchesAmendedContract() {
+		create(body(tenant, version, 100, 30));
+		Response r = create(grown(1, 100, 100));
+		assertThat(json(r.body()).get("finalRound").asBoolean()).as(r.body()).isTrue();
+		var sums = jdbc.queryForMap("""
+				select sum(gross) as gross, sum(deposit_deduction) as deduction from claims
+				where tenant_id = ? and version_id = ? and status <> 'canceled'""", tenant, version);
+		assertThat(((Number) sums.get("gross")).longValue()).isEqualTo(13_750_000);
+		assertThat(((Number) sums.get("deduction")).longValue()).isEqualTo(1_155_000);
+	}
+
 }

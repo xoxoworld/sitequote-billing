@@ -11,6 +11,8 @@ public enum ErrorCode {
 	UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "서명이 올바르지 않습니다."),
 	NOT_FOUND(HttpStatus.NOT_FOUND, "청구를 찾을 수 없습니다."),
 	CONTRACT_MISMATCH(HttpStatus.CONFLICT, "계약 금액이 이전 청구와 다릅니다."),
+	STALE_CONTRACT(HttpStatus.CONFLICT, "계약 금액이 더 최근에 바뀌었습니다."),
+	CONTRACT_BELOW_CLAIMED(HttpStatus.CONFLICT, "바뀐 계약 금액이 이미 청구한 금액보다 작습니다."),
 	INVALID_STATE(HttpStatus.CONFLICT, "지금 상태에서는 할 수 없습니다."),
 	NOT_LATEST(HttpStatus.CONFLICT, "가장 최근 회차만 취소할 수 있습니다."),
 	IDEMPOTENCY_CONFLICT(HttpStatus.UNPROCESSABLE_CONTENT, "같은 요청 키로 다른 내용이 왔습니다.");

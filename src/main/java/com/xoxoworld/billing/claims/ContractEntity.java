@@ -39,6 +39,9 @@ public class ContractEntity {
 	@Column(name = "contract_total")
 	private long total;
 
+	@Column(name = "contract_revision")
+	private int revision;
+
 	protected ContractEntity() {
 	}
 
@@ -52,6 +55,18 @@ public class ContractEntity {
 
 	public long total() {
 		return total;
+	}
+
+	public int revision() {
+		return revision;
+	}
+
+	/** sitequote accepted a contract change: later claims use these amounts. */
+	public void amend(long supply, long vat, long total, int revision) {
+		this.supply = supply;
+		this.vat = vat;
+		this.total = total;
+		this.revision = revision;
 	}
 
 }

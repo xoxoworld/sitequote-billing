@@ -40,6 +40,23 @@ final class ClaimFixtures {
 				trades);
 	}
 
+	/** 철거 500,000 and 골조 at {@code frameAmount}: the trades after a contract change. */
+	static String trades(long frameAmount, int demolition, int frame) {
+		return """
+				[{"stepId":"%s","name":"철거","amount":500000,"percent":%d},
+				 {"stepId":"%s","name":"골조","amount":%d,"percent":%d}]""".formatted(S1, demolition, S2, frameAmount, frame);
+	}
+
+	/** A body whose contract carries a revision (stage 11). */
+	static String body(UUID tenant, UUID version, long supply, long vat, long total, long depositHeld, int revision,
+			String trades) {
+		return """
+				{"tenantId":"%s","versionId":"%s","actorId":"%s",
+				 "contract":{"supply":%d,"vat":%d,"total":%d,"revision":%d},
+				 "depositHeld":%d,"trades":%s}""".formatted(tenant, version, ACTOR, supply, vat, total, revision,
+				depositHeld, trades);
+	}
+
 	static JsonNode json(String body) {
 		return JSON.readTree(body);
 	}

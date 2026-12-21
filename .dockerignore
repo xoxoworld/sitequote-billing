@@ -1,0 +1,6 @@
+.git
+.gradle
+build
+.superpowers
+.idea
+*.iml

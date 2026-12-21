@@ -46,7 +46,7 @@ X-Billing-Signature: hex(HMAC-SHA256(secret, ts + "\n" + METHOD + "\n" + path + 
 Docker Desktop을 켠 뒤:
 
 ```bash
-./gradlew test                      # Testcontainers가 PostgreSQL 17을 띄움 (48개)
+./gradlew test                      # Testcontainers가 PostgreSQL 17을 띄움 (54개)
 docker compose up -d db             # 앱을 직접 띄울 때의 DB (5434)
 BILLING_HMAC_SECRET=$(openssl rand -hex 32) ./gradlew bootRun
 docker compose stop

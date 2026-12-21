@@ -12,6 +12,10 @@ spring:
   threads:
     virtual:
       enabled: false
+  jackson:
+    deserialization:
+      # 1.5 won must be refused, not truncated to 1.
+      accept-float-as-int: false
 server:
   port: ${PORT:8080}
   tomcat:

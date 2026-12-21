@@ -105,6 +105,18 @@ class CreateClaimTest extends IntegrationTest {
 	}
 
 	@Test
+	void missingDepositHeldIs400() {
+		String b = body(tenant, version, 100, 30).replace("\"depositHeld\":1155000,", "");
+		assertError(create(b), 400, "invalid_request");
+	}
+
+	@Test
+	void fractionalAmountIs400() {
+		String b = body(tenant, version, 100, 30).replace("\"amount\":500000,", "\"amount\":500000.5,");
+		assertError(create(b), 400, "invalid_request");
+	}
+
+	@Test
 	void tradesMustSumToSupply() {
 		assertError(create(body(tenant, version, 10_000_000, 1_000_000, 11_000_000, 0, ClaimFixtures.trades(10, 10))), 400,
 				"trades_mismatch");

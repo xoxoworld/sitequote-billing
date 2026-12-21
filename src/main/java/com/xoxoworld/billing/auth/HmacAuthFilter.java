@@ -20,12 +20,13 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Lets an /internal request through only when sitequote signed it within the last five minutes. */
+/** Lets a request through only when sitequote signed it within the last five minutes; only health is public. */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class HmacAuthFilter extends OncePerRequestFilter {
 
-	static final int MAX_BODY_BYTES = 64 * 1024;
+	/** The largest valid claim (200 trades, 100-character Korean names) is about 80 KB. */
+	static final int MAX_BODY_BYTES = 256 * 1024;
 
 	static final long MAX_SKEW_SECONDS = 300;
 
@@ -40,7 +41,9 @@ public class HmacAuthFilter extends OncePerRequestFilter {
 
 	@Override
 	protected boolean shouldNotFilter(HttpServletRequest request) {
-		return !request.getRequestURI().startsWith("/internal/");
+		// Exempt one exact URI, never a prefix: Spring decodes %xx and drops ;params before matching, so a
+		// prefix test on the raw URI could be skipped by spelling /internal differently.
+		return "/actuator/health".equals(request.getRequestURI());
 	}
 
 	@Override

@@ -149,6 +149,15 @@ class ClaimCalculatorTest {
 	}
 
 	@Test
+	void depositPaidLateNeverMakesFinalRoundNegative() {
+		ContractTerms c = new ContractTerms(1_000, 100, 1_100);
+		ClaimAmounts r1 = calculate(c, 0, List.of(t(S1, "a", 1_000, 99)), PriorState.NONE);
+		ClaimAmounts last = calculate(c, 500, List.of(t(S1, "a", 1_000, 100)), after(PriorState.NONE, r1));
+		assertThat(last.depositDeduction()).isEqualTo(last.gross());
+		assertThat(last.amountDue()).isZero();
+	}
+
+	@Test
 	void noDepositMeansNoDeduction() {
 		ClaimAmounts r = calculate(DEMO, 0, List.of(t(S1, "철거", 500_000, 100), t(S2, "골조", 10_000_000, 30)), PriorState.NONE);
 		assertThat(r.depositDeduction()).isZero();

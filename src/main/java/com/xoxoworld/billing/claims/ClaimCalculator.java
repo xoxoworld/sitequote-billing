@@ -40,7 +40,9 @@ public final class ClaimCalculator {
 		long vat = finalRound ? c.vat() - prior.vat() : supply * VAT_PERCENT / 100;
 		long gross = supply + vat;
 		long remainingDeposit = Math.max(0, depositHeld - prior.deduction());
-		long deduction = finalRound ? remainingDeposit : Math.min(remainingDeposit, proportion(gross, depositHeld, c.total()));
+		// Never more than this round's gross: a deposit paid after early rounds can exceed the last one.
+		long deduction = Math.min(gross,
+				finalRound ? remainingDeposit : Math.min(remainingDeposit, proportion(gross, depositHeld, c.total())));
 		return new ClaimAmounts(supply, vat, gross, deduction, gross - deduction, finalRound, List.copyOf(lines));
 	}
 

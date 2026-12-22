@@ -181,4 +181,107 @@ class CreateClaimTest extends IntegrationTest {
 		assertThat(json(r.body()).get("round").asInt()).isEqualTo(1);
 	}
 
+	private java.util.Map<String, Object> contractRow() {
+		return jdbc.queryForMap("select contract_total, contract_revision from contracts where tenant_id = ? and version_id = ?",
+				tenant, version);
+	}
+
+	/** The contract after 골조 grows to 12,000,000. */
+	private String grown(int revision, int demolition, int frame) {
+		return body(tenant, version, 12_500_000, 1_250_000, 13_750_000, 1_155_000, revision,
+				ClaimFixtures.trades(12_000_000, demolition, frame));
+	}
+
+	@Test
+	void revisionMissingIsZero() {
+		assertThat(create(body(tenant, version, 100, 30)).status()).isEqualTo(201);
+		Response r = create(body(tenant, version, 10_500_000, 1_050_000, 11_550_000, 1_155_000, 0,
+				ClaimFixtures.trades(100, 60)));
+		assertThat(r.status()).as(r.body()).isEqualTo(201);
+		assertThat(json(r.body()).get("round").asInt()).isEqualTo(2);
+	}
+
+	@Test
+	void higherRevisionAmendsContract() {
+		create(body(tenant, version, 100, 30));
+		Response r = create(grown(1, 100, 30));
+		assertThat(r.status()).as(r.body()).isEqualTo(201);
+		assertThat(contractRow()).containsEntry("contract_total", 13_750_000L).containsEntry("contract_revision", 1);
+	}
+
+	@Test
+	void olderRevisionIsStale() {
+		create(body(tenant, version, 100, 30));
+		create(grown(1, 100, 30));
+		assertError(create(body(tenant, version, 100, 60)), 409, "stale_contract");
+		assertThat(claimRows()).isEqualTo(2);
+	}
+
+	@Test
+	void revisionBelowClaimedIs409() {
+		create(body(tenant, version, 100, 60));
+		assertError(create(body(tenant, version, 5_500_000, 550_000, 6_050_000, 1_155_000, 1,
+				ClaimFixtures.trades(5_000_000, 100, 60))), 409, "contract_below_claimed");
+		assertThat(contractRow()).containsEntry("contract_total", 11_550_000L).containsEntry("contract_revision", 0);
+	}
+
+	@Test
+	void reducedTradeClaimsOnlyOtherProgress() {
+		create(body(tenant, version, 50, 60));
+		Response r = create(body(tenant, version, 8_500_000, 850_000, 9_350_000, 1_155_000, 1,
+				ClaimFixtures.trades(8_000_000, 100, 60)));
+		assertThat(r.status()).as(r.body()).isEqualTo(201);
+		JsonNode c = json(r.body());
+		assertThat(c.get("lines").get(1).get("thisSupply").asLong()).isZero();
+		assertThat(c.get("supply").asLong()).isEqualTo(250_000);
+	}
+
+	@Test
+	void replayBeatsRevisionCheck() {
+		String first = body(tenant, version, 100, 30);
+		create(first, "K-replay");
+		create(grown(1, 100, 60));
+		Response r = create(first, "K-replay");
+		assertThat(r.status()).as(r.body()).isEqualTo(200);
+		assertThat(json(r.body()).get("round").asInt()).isEqualTo(1);
+	}
+
+	@Test
+	void finalRoundMatchesAmendedContract() {
+		create(body(tenant, version, 100, 30));
+		Response r = create(grown(1, 100, 100));
+		assertThat(json(r.body()).get("finalRound").asBoolean()).as(r.body()).isTrue();
+		var sums = jdbc.queryForMap("""
+				select sum(gross) as gross, sum(deposit_deduction) as deduction from claims
+				where tenant_id = ? and version_id = ? and status <> 'canceled'""", tenant, version);
+		assertThat(((Number) sums.get("gross")).longValue()).isEqualTo(13_750_000);
+		assertThat(((Number) sums.get("deduction")).longValue()).isEqualTo(1_155_000);
+	}
+
+	@Test
+	void depositPaidLateBeyondTheRestOfTheContractStillClaims() {
+		// Round 1 claims 7,150,000 gross with no deposit paid. The cut leaves 1,100,000, less than the
+		// 1,155,000 paid since: the round deducts what fits, the rest is for sitequote to refund.
+		create(body(tenant, version, 10_500_000, 1_050_000, 11_550_000, 0, 0, ClaimFixtures.trades(100, 60)));
+		Response r = create(body(tenant, version, 7_500_000, 750_000, 8_250_000, 1_155_000, 1,
+				ClaimFixtures.trades(7_000_000, 100, 100)));
+		assertThat(r.status()).as(r.body()).isEqualTo(201);
+		JsonNode c = json(r.body());
+		assertThat(c.get("depositDeduction").asLong()).isEqualTo(1_100_000);
+		assertThat(c.get("amountDue").asLong()).isZero();
+	}
+
+	@Test
+	void tradeBelowItsClaimIs409() {
+		// The total stays 10,500,000, but 철거 drops below the 500,000 already claimed for it.
+		create(body(tenant, version, 100, 60));
+		String moved = """
+				[{"stepId":"%s","name":"철거","amount":300000,"percent":100},
+				 {"stepId":"%s","name":"골조","amount":10200000,"percent":60}]""".formatted(ClaimFixtures.S1,
+				ClaimFixtures.S2);
+		assertError(create(body(tenant, version, 10_500_000, 1_050_000, 11_550_000, 1_155_000, 1, moved)), 409,
+				"contract_below_claimed");
+		assertThat(contractRow()).containsEntry("contract_revision", 0);
+	}
+
 }

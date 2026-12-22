@@ -105,13 +105,12 @@ public class ClaimService {
 		validate(req, idempotencyKey);
 		String hash = hash(req);
 		var c = req.contract();
-		contracts.insertIfAbsent(req.tenantId(), req.versionId(), c.supply(), c.vat(), c.total());
+		int revision = c.revisionOrZero();
+		contracts.insertIfAbsent(req.tenantId(), req.versionId(), c.supply(), c.vat(), c.total(), revision);
 		ContractEntity contract = contracts.lock(req.tenantId(), req.versionId()).orElseThrow();
-		if (contract.supply() != c.supply() || contract.vat() != c.vat() || contract.total() != c.total()) {
-			throw new BillingException(ErrorCode.CONTRACT_MISMATCH);
-		}
 
-		// Checked under the lock: a concurrent request with the same key has committed by now.
+		// Checked under the lock: a concurrent request with the same key has committed by now. A replay comes
+		// before the contract checks, so a retry sent before a contract change still gets its round back.
 		Optional<ClaimEntity> existing = claims.findByTenantIdAndIdempotencyKey(req.tenantId(), idempotencyKey);
 		if (existing.isPresent()) {
 			if (!existing.get().requestHash().equals(hash)) throw new BillingException(ErrorCode.IDEMPOTENCY_CONFLICT);
@@ -119,10 +118,20 @@ public class ClaimService {
 		}
 
 		List<ClaimEntity> rounds = claims.findByTenantIdAndVersionIdOrderByRoundAsc(req.tenantId(), req.versionId());
+		PriorState prior = prior(rounds);
+		if (revision < contract.revision()) throw new BillingException(ErrorCode.STALE_CONTRACT);
+		if (revision > contract.revision()) {
+			if (belowClaimed(req, prior)) throw new BillingException(ErrorCode.CONTRACT_BELOW_CLAIMED);
+			contract.amend(c.supply(), c.vat(), c.total(), revision);
+		}
+		else if (contract.supply() != c.supply() || contract.vat() != c.vat() || contract.total() != c.total()) {
+			throw new BillingException(ErrorCode.CONTRACT_MISMATCH);
+		}
+
 		int nextRound = rounds.isEmpty() ? 1 : rounds.getLast().round() + 1;
 		var amounts = ClaimCalculator.calculate(new ContractTerms(c.supply(), c.vat(), c.total()), req.depositHeld(),
 				req.trades().stream().map(t -> new TradeInput(t.stepId(), t.name().trim(), t.amount(), t.percent())).toList(),
-				prior(rounds));
+				prior);
 		ClaimEntity saved = claims.save(ClaimEntity.issue(req.tenantId(), req.versionId(), nextRound, amounts,
 				req.depositHeld(), idempotencyKey, hash, req.actorId()));
 		return new CreateResult(ClaimView.of(saved), false);
@@ -141,6 +150,22 @@ public class ClaimService {
 			for (ClaimLine l : r.lines()) cumulative.put(l.stepId(), l.cumulativeSupply());
 		}
 		return new PriorState(cumulative, supply, vat, deduction);
+	}
+
+	/**
+	 * A changed contract may not drop below what valid rounds already claimed, in total or for any trade. The
+	 * deposit is not checked: one paid after the change was sent may exceed what is left, and the calculator
+	 * deducts only what fits.
+	 */
+	static boolean belowClaimed(CreateClaimRequest req, PriorState prior) {
+		var c = req.contract();
+		if (c.supply() < prior.supply()) return true;
+		Map<UUID, Long> amounts = new HashMap<>();
+		for (var t : req.trades()) amounts.put(t.stepId(), t.amount());
+		for (var e : prior.cumulativeByStep().entrySet()) {
+			if (e.getValue() > 0 && amounts.getOrDefault(e.getKey(), 0L) < e.getValue()) return true;
+		}
+		return false;
 	}
 
 	private static void validate(CreateClaimRequest req, String key) {

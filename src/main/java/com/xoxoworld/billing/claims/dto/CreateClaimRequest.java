@@ -20,8 +20,14 @@ public record CreateClaimRequest(@NotNull UUID tenantId, @NotNull UUID versionId
 	/** 2^53 − 1: the largest integer sitequote's JavaScript reads exactly. */
 	public static final long MAX = 9_007_199_254_740_991L;
 
+	/** {@code revision} counts accepted contract changes (stage 11); absent means 0, as stage 10 sends. */
 	public record ContractDto(@PositiveOrZero @Max(MAX) long supply, @PositiveOrZero @Max(MAX) long vat,
-			@PositiveOrZero @Max(MAX) long total) {
+			@PositiveOrZero @Max(MAX) long total, @PositiveOrZero @Max(1_000_000) Integer revision) {
+
+		public int revisionOrZero() {
+			return revision == null ? 0 : revision;
+		}
+
 	}
 
 	public record TradeDto(@NotNull UUID stepId, @NotBlank @Size(max = 100) String name,

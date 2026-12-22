@@ -52,4 +52,12 @@ class SchemaTest extends IntegrationTest {
 		assertThatNoException().isThrownBy(() -> insertClaim(t2, v, 1, 100, 10, 110, "same"));
 	}
 
+	@Test
+	void revisionMustBeNonNegative() {
+		UUID t = UUID.randomUUID(), v = UUID.randomUUID();
+		insertContract(t, v, 1000, 100, 1100);
+		assertThatThrownBy(() -> jdbc.update("update contracts set contract_revision = -1 where tenant_id = ?", t))
+			.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
 }

@@ -14,9 +14,9 @@ public interface ContractRepository extends JpaRepository<ContractEntity, Contra
 	/** Creates the contract row unless it exists; two first claims racing both succeed here. */
 	@Modifying
 	@Query(nativeQuery = true, value = """
-			insert into contracts(tenant_id, version_id, contract_supply, contract_vat, contract_total)
-			values (:tenantId, :versionId, :supply, :vat, :total) on conflict do nothing""")
-	void insertIfAbsent(UUID tenantId, UUID versionId, long supply, long vat, long total);
+			insert into contracts(tenant_id, version_id, contract_supply, contract_vat, contract_total, contract_revision)
+			values (:tenantId, :versionId, :supply, :vat, :total, :revision) on conflict do nothing""")
+	void insertIfAbsent(UUID tenantId, UUID versionId, long supply, long vat, long total, int revision);
 
 	/** {@code select … for update}: claims for one version run one at a time. */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)

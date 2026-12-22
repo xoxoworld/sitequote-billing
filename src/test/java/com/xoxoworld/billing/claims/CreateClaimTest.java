@@ -259,13 +259,16 @@ class CreateClaimTest extends IntegrationTest {
 	}
 
 	@Test
-	void cutLeavingTooLittleForTheDepositIs409() {
-		// Round 1 claims 7,150,000 gross and deducts 715,000; cutting 골조 to 6,000,000 leaves no work
-		// for the other 440,000 of the deposit.
-		create(body(tenant, version, 100, 60));
-		assertError(create(body(tenant, version, 6_500_000, 650_000, 7_150_000, 1_155_000, 1,
-				ClaimFixtures.trades(6_000_000, 100, 100))), 409, "contract_below_claimed");
-		assertThat(contractRow()).containsEntry("contract_revision", 0);
+	void depositPaidLateBeyondTheRestOfTheContractStillClaims() {
+		// Round 1 claims 7,150,000 gross with no deposit paid. The cut leaves 1,100,000, less than the
+		// 1,155,000 paid since: the round deducts what fits, the rest is for sitequote to refund.
+		create(body(tenant, version, 10_500_000, 1_050_000, 11_550_000, 0, 0, ClaimFixtures.trades(100, 60)));
+		Response r = create(body(tenant, version, 7_500_000, 750_000, 8_250_000, 1_155_000, 1,
+				ClaimFixtures.trades(7_000_000, 100, 100)));
+		assertThat(r.status()).as(r.body()).isEqualTo(201);
+		JsonNode c = json(r.body());
+		assertThat(c.get("depositDeduction").asLong()).isEqualTo(1_100_000);
+		assertThat(c.get("amountDue").asLong()).isZero();
 	}
 
 	@Test

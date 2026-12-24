@@ -40,7 +40,7 @@ sitequote에서 고객이 계약 변경(설계 변경 · 추가 공사)을 승�
 | `POST /tenants/{t}/reset` | 데모 초기화가 지운 판들의 청구 삭제 |
 | `GET /actuator/health` | 공개, DB까지 확인 |
 
-오류는 항상 `{"code": "...", "message": "..."}`입니다(`invalid_request`, `nothing_to_claim`, `trades_mismatch`, `unauthorized`, `not_found`, `contract_mismatch`, `stale_contract`, `contract_below_claimed`, `invalid_state`, `not_latest`, `idempotency_conflict`).
+오류는 항상 `{"code": "...", "message": "..."}`입니다(`invalid_request`, `nothing_to_claim`, `trades_mismatch`, `unauthorized`, `not_found`, `contract_mismatch`, `stale_contract`, `contract_below_claimed`, `invalid_state`, `not_latest`, `idempotency_conflict`, 예상하지 못한 오류는 `internal`).
 
 ### 서명
 
@@ -56,7 +56,7 @@ X-Billing-Signature: hex(HMAC-SHA256(secret, ts + "\n" + METHOD + "\n" + path + 
 Docker Desktop을 켠 뒤:
 
 ```bash
-./gradlew test                      # Testcontainers가 PostgreSQL 17을 띄움 (54개)
+./gradlew test                      # Testcontainers가 PostgreSQL 17을 띄움 (68개)
 docker compose up -d db             # 앱을 직접 띄울 때의 DB (5434)
 BILLING_HMAC_SECRET=$(openssl rand -hex 32) ./gradlew bootRun
 docker compose stop

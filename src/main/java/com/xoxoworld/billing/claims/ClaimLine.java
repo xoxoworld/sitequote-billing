@@ -4,7 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import java.util.UUID;
 
-/** One trade's row in a claim. {@code thisSupply} is negative when the trade's progress went down. */
+/** One trade's row in a claim. {@code thisSupply} is 0 when the trade's progress went down, never negative. */
 @Embeddable
 public class ClaimLine {
 

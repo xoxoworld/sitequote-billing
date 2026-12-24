@@ -69,6 +69,17 @@ class HmacAuthFilterTest extends IntegrationTest {
 	}
 
 	@Test
+	void springs4xxKeepTheirStatus() {
+		assertThat(client().get("/internal/v1/nope").status()).isEqualTo(404);
+		SignedClient.Response get = client().get("/internal/v1/claims");
+		assertThat(get.status()).isEqualTo(405);
+		assertThat(get.headers().get("allow")).containsExactly("POST");
+		SignedClient.Response r = client().post("/internal/v1/claims", null, Map.of("Content-Type", "text/plain"));
+		assertThat(r.status()).isEqualTo(415);
+		assertThat(r.body()).contains("\"code\":\"invalid_request\"");
+	}
+
+	@Test
 	void echoesRequestId() {
 		SignedClient.Response ok = client().post("/internal/v1/_echo", "{}", Map.of("X-Request-Id", "abc-123"));
 		assertThat(ok.headers().get("x-request-id")).containsExactly("abc-123");
